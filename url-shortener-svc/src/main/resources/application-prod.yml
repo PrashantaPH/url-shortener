@@ -1,0 +1,22 @@
+# Profile: prod -> managed PostgreSQL + Upstash Redis (REST API over HTTPS).
+# All connection details come from the environment - do NOT hardcode secrets here.
+spring:
+  datasource:
+    url: ${DATASOURCE_URL}
+    username: ${DATASOURCE_USERNAME}
+    password: ${DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      # In production prefer migrations (Flyway/Liquibase) over schema auto-generation.
+      ddl-auto: validate
+    show-sql: false
+
+app:
+  cache:
+    upstash:
+      rest-url: ${UPSTASH_REDIS_REST_URL:}
+      rest-token: ${UPSTASH_REDIS_REST_TOKEN:}
+  short-url:
+    # Public base URL of the deployed service used to build short links.
+    base-url: ${APP_BASE_URL:https://short.example.com}

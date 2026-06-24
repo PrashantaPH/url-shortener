@@ -1,0 +1,35 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: url-shortener
+  profiles:
+    # Default to the 'local' profile. Override via the SPRING_PROFILES_ACTIVE entry in .env
+    # (loaded by spring-dotenv) or a real environment variable.
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+app:
+  short-url:
+    # Base URL used when building the full short link returned to clients.
+    base-url: ${APP_BASE_URL:http://localhost:8080}
+    # Default time-to-live for a short link, in days. 0 = never expires.
+    default-ttl-days: ${APP_DEFAULT_TTL_DAYS:30}
+    # How many times to retry short-code generation on a (rare) collision.
+    max-generation-attempts: 5
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+# Log appenders, patterns and rolling policy are configured in logback-spring.xml.
+# Per-profile log levels live there too (and can be overridden via APP_LOG_LEVEL /
+# ROOT_LOG_LEVEL env vars).

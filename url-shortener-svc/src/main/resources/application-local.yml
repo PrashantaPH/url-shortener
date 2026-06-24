@@ -1,0 +1,19 @@
+# Profile: local (default) -> PostgreSQL on localhost + Upstash Redis (REST API over HTTPS).
+# Values come from .env (loaded by spring-dotenv) with sensible fallbacks.
+spring:
+  datasource:
+    url: ${DATASOURCE_URL:jdbc:postgresql://localhost:5432/url_shortener_db}
+    username: ${DATASOURCE_USERNAME:phanumantagoudra}
+    password: ${DATASOURCE_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+app:
+  cache:
+    upstash:
+      # Upstash Redis REST API (HTTPS, port 443). Leave blank to disable caching.
+      # Find these under your Upstash database -> "REST API" section.
+      rest-url: ${UPSTASH_REDIS_REST_URL:}
+      rest-token: ${UPSTASH_REDIS_REST_TOKEN:}
+      # Disable TLS certificate validation for the REST calls (dev only - needed behind a
+      # TLS-intercepting corporate proxy that causes "PKIX path building failed").
+      insecure-tls: ${UPSTASH_REDIS_INSECURE_TLS:false}

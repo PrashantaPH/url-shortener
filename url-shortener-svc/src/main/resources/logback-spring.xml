@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Production-ready Logback configuration.
+
+  Highlights:
+    * MDC fields requestId / method (populated by LoggingAspect) appear in every line.
+    * Console appender: human-readable, used for the 'local' profile.
+    * Rolling file appender: size + time based rotation, 30-day history, 1GB cap.
+    * JSON file appender: structured logs for 'prod' (ready for ELK / CloudWatch ingestion).
+    * Async wrappers keep logging off the request thread.
+  Spring profiles (<springProfile>) switch which appenders are active.
+-->
+<configuration scan="true" scanPeriod="30 seconds">
+
+    <!--
+      Property block (mirrors a Log4j2 <Property> setup, but uses correct Logback syntax).
+
+      IMPORTANT: Logback does NOT support Log4j2's ${env:VAR} syntax - using it creates a
+      literal folder like "${env_IDX_LOG_PATH}". Instead:
+        * <springProperty source="..."> reads the Spring Environment (includes .env values).
+        * ${VAR:-default} reads OS env / system properties with a fallback.
+    -->
+    <springProperty scope="context" name="log-path" source="URL_SHORTENER_LOG_PATH" defaultValue="logs"/>
+    <springProperty scope="context" name="ROOT_LEVEL" source="ROOT_LOG_LEVEL" defaultValue="INFO"/>
+    <springProperty scope="context" name="APP_LEVEL" source="APP_LOG_LEVEL" defaultValue="INFO"/>
+
+    <property name="archive" value="${log-path}/archive"/>
+    <property name="service-name" value="url-shortener"/>
+    <property name="log-file-name" value="${service-name}.log"/>
+    <property name="logger-name" value="com.learning.urlshortener"/>
+
+    <!-- requestId / method come from SLF4J MDC (see LoggingAspect). -->
+    <property name="CONSOLE_PATTERN"
+              value="%d{HH:mm:ss.SSS} %highlight(%-5level) [req=%X{requestId:-no-req}] [%X{method:-}] %cyan(%logger{32}) - %msg%n"/>
+    <property name="FILE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [req=%X{requestId:-no-req}] [%X{method:-}] %logger{40} - %msg%n"/>
+
+    <!-- ============================ Appenders ============================ -->
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Rolling plain-text file: good for local/server inspection. -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${log-path}/${log-file-name}</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${archive}/${service-name}-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${FILE_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Structured JSON file: one JSON object per line, ideal for log shippers. -->
+    <appender name="JSON_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${log-path}/${service-name}.json</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${archive}/${service-name}-%d{yyyy-MM-dd}.%i.json.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <!--
+          Uses Logback's built-in structured JSON encoder (Logback 1.5+, bundled with
+          Spring Boot 3.5). MDC values are included automatically.
+        -->
+        <encoder class="ch.qos.logback.classic.encoder.JsonEncoder"/>
+    </appender>
+
+    <!-- Async wrappers: decouple I/O from application threads. -->
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="FILE"/>
+    </appender>
+
+    <appender name="ASYNC_JSON" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="JSON_FILE"/>
+    </appender>
+
+    <!-- ============================ Loggers ============================= -->
+
+    <logger name="${logger-name}" level="${APP_LEVEL}"/>
+
+    <!-- Trim noisy third-party loggers in production. -->
+    <logger name="org.apache.http" level="WARN"/>
+    <logger name="io.netty" level="WARN"/>
+
+    <!-- ============================ Profiles ============================ -->
+
+    <!-- Local/dev: pretty console + rolling text file + JSON file, app at DEBUG. -->
+    <springProfile name="local,default">
+        <logger name="${logger-name}" level="DEBUG"/>
+        <root level="${ROOT_LEVEL}">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="ASYNC_FILE"/>
+            <appender-ref ref="ASYNC_JSON"/>
+        </root>
+    </springProfile>
+
+    <!-- Prod: console (captured by the platform) + async JSON for log shippers. -->
+    <springProfile name="prod">
+        <root level="${ROOT_LEVEL}">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="ASYNC_JSON"/>
+        </root>
+    </springProfile>
+
+</configuration>
